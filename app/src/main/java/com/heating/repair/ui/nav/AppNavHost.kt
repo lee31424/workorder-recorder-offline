@@ -96,7 +96,10 @@ fun AppNavHost(
         }
 
         composable(Routes.STATS) {
-            StatsScreen(onBack = { navController.popBackStack() })
+            StatsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenTicket = { id -> navController.navigate(Routes.detail(id)) }
+            )
         }
     }
 
