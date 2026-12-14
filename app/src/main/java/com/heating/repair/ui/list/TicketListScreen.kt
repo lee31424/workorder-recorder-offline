@@ -505,7 +505,7 @@ private fun TicketCard(
     }
 
     Box(Modifier.fillMaxWidth().onSizeChanged { widthPx = it.width }) {
-        // 滑开后露出的删除背景
+        // 滑开后露出的删除背景：已上膛时，点击红色区域同样可以删除
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -514,12 +514,22 @@ private fun TicketCard(
                     MaterialTheme.colorScheme.errorContainer,
                     RoundedCornerShape(14.dp)
                 )
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp)
+                .then(
+                    if (armed) {
+                        Modifier.pointerInput(onDelete) {
+                            // consume 掉点击，避免外层「点空白取消」抢先处理
+                            detectTapGestures { onDelete() }
+                        }
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.CenterEnd
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "再次滑动删除",
+                    text = if (armed) "点击或再次滑动删除" else "左滑删除",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
