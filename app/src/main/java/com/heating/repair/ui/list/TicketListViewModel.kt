@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.heating.repair.data.entity.TicketEntity
 import com.heating.repair.data.repo.TicketRepository
 import com.heating.repair.model.TicketStatus
+import com.heating.repair.model.VisitResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,12 +26,23 @@ enum class TicketFilter(val label: String) {
     }
 }
 
+/** 列表排序方式 */
+enum class TicketSort(val label: String) {
+    UPDATED("最近更新"),
+    VISIT("上门时间");
+
+    companion object {
+        val ordered = listOf(UPDATED, VISIT)
+    }
+}
+
 data class TicketListUiState(
     val items: List<TicketEntity> = emptyList(),
     val filter: TicketFilter = TicketFilter.UNDONE,
     val query: String = "",
     val community: String? = null,
     val communities: List<String> = emptyList(),
+    val sort: TicketSort = TicketSort.UPDATED,
     val activeTotal: Int = 0,
     val undoneCount: Int = 0,
     val archiveCount: Int = 0,
@@ -42,35 +54,50 @@ class TicketListViewModel(private val repository: TicketRepository) : ViewModel(
     private val query = MutableStateFlow("")
     private val filter = MutableStateFlow(TicketFilter.UNDONE)
     private val communityFilter = MutableStateFlow<String?>(null)
+    private val sort = MutableStateFlow(TicketSort.UPDATED)
 
     val uiState: StateFlow<TicketListUiState> = combine(
         repository.observeActive(),
         query,
         filter,
-        communityFilter
-    ) { all, q, currentFilter, community ->
+        communityFilter,
+        sort
+    ) { all, q, currentFilter, community, currentSort ->
         val cutoff = archiveCutoff()
         val archived = all.filter { it.createdAt < cutoff }
         val current = all.filter { it.createdAt >= cutoff }
+        val searching = q.isNotBlank()
 
-        val byFilter = when (currentFilter) {
-            TicketFilter.UNDONE -> current.filter { !it.status.isDone }
-            TicketFilter.DONE -> current.filter { it.status.isDone }
-            TicketFilter.ALL -> current
-            TicketFilter.ARCHIVE -> archived
+        // 搜索时跨页签：未完成/已完成/更早工单 全部参与匹配
+        val byFilter = when {
+            searching -> all
+            currentFilter == TicketFilter.UNDONE -> current.filter { !it.status.isDone }
+            currentFilter == TicketFilter.DONE -> current.filter { it.status.isDone }
+            currentFilter == TicketFilter.ALL -> current
+            else -> archived
         }
+
         val filtered = byFilter.filter { ticket ->
             (community == null || ticket.community == community) && matches(ticket, q)
         }
 
+        val sorted = when (currentSort) {
+            TicketSort.UPDATED -> filtered.sortedByDescending { it.updatedAt }
+            // 上门时间升序，未填写的排最后
+            TicketSort.VISIT -> filtered.sortedWith(
+                compareBy<TicketEntity> { it.visitAt == null }.thenBy { it.visitAt ?: Long.MAX_VALUE }
+            )
+        }
+
         TicketListUiState(
-            items = filtered,
+            items = sorted,
             filter = currentFilter,
             query = q,
             community = community,
             communities = all.mapNotNull { it.community.takeIf(String::isNotBlank) }
                 .distinct()
                 .sorted(),
+            sort = currentSort,
             activeTotal = current.size,
             undoneCount = current.count { !it.status.isDone },
             archiveCount = archived.size,
@@ -78,8 +105,15 @@ class TicketListViewModel(private val repository: TicketRepository) : ViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TicketListUiState())
 
+    /** 输入搜索词自动切到「全部」；清空后回到默认「未完成」 */
     fun setQuery(value: String) {
+        val wasBlank = query.value.isBlank()
         query.value = value
+        if (value.isNotBlank()) {
+            filter.value = TicketFilter.ALL
+        } else if (!wasBlank) {
+            filter.value = TicketFilter.UNDONE
+        }
     }
 
     fun setFilter(value: TicketFilter) {
@@ -90,8 +124,17 @@ class TicketListViewModel(private val repository: TicketRepository) : ViewModel(
         communityFilter.value = value
     }
 
+    fun setSort(value: TicketSort) {
+        sort.value = value
+    }
+
     fun setStatus(ticketId: String, status: TicketStatus) {
         viewModelScope.launch { repository.setStatus(ticketId, status) }
+    }
+
+    /** 标记完成并记录处理结果 */
+    fun completeWithResult(ticketId: String, result: VisitResult, note: String) {
+        viewModelScope.launch { repository.completeWithResult(ticketId, result, note) }
     }
 
     fun delete(ticketId: String) {
@@ -118,7 +161,8 @@ class TicketListViewModel(private val repository: TicketRepository) : ViewModel(
             ticket.phone2,
             ticket.content,
             ticket.contactNote,
-            ticket.assignee
+            ticket.assignee,
+            ticket.resultText
         ).any { it.contains(keyword, ignoreCase = true) }
     }
 

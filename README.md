@@ -8,7 +8,7 @@
 
 - 仓库：`lee31424/workorder-recorder-offline`
 - 包名：`com.heating.repair.offline`（安装标识；代码 namespace 仍为 `com.heating.repair`）
-- 版本：1.1.3（versionCode 9，正式版）
+- 版本：1.2.0（versionCode 10，正式版）
 - 最低系统：Android 8.0（minSdk 26）
 - **零权限**：不申请网络 / 存储 / 通讯录 / 电话权限
 - **不做任何备份**（`allowBackup=false`，无备份恢复功能）
@@ -150,6 +150,7 @@ app/src/main/java/com/heating/repair/
 
 | 版本 | versionCode | 内容 |
 |---|---|---|
+| 1.2.0 | 10 | 加号可拖动、「＋」记忆位置；搜索自动切「全部」并跨页签；备注清洗空白换行；纯号码不弹剪贴板；重复工单弹窗（区分未完成/已完成文案）；卡片电话完整展示；完成弹处理结果选择；新增上门时间（今天/明天/后天+时分、自动跨日、列表排序）；新增统计模块（小区/楼栋/日期）；数据库 v2→v3 |
 | 1.1.3 | 9 | 包名改为 `com.heating.repair.offline`，与联网版彻底区分（可与旧包共存，但旧包数据不会自动迁移） |
 | 1.1.2 | 8 | 首页默认页签由「全部」改为「未完成」；忽略 .kotlin 构建产物 |
 | 1.1.1 | 7 | 仓库更名为 offline；README 增加在线版入口 |
